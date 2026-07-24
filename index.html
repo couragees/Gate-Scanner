@@ -189,7 +189,15 @@
     scanner = new Html5Qrcode("reader");
     scanner.start(
       { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 240, height: 240 } },
+      {
+        fps: 10,
+        qrbox: { width: 250, height: 250 },
+        // Higher-resolution feed = sharper focus = fewer misfires
+        videoConstraints: {
+          facingMode: 'environment',
+          width: { ideal: 1280 }, height: { ideal: 720 }
+        }
+      },
       onScan,
       () => {}
     ).then(() => setStatus('Point the camera at a guest\'s QR code'))
@@ -202,9 +210,18 @@
      });
   }
 
+  // Steady-scan guard: only accept a code after it's been read
+  // identically on 3 consecutive camera frames (~a third of a second
+  // of holding steady). Stops premature fires while still aiming.
+  let lastRead = '', readStreak = 0;
+
   function onScan(text) {
     if (busy) return;
+    if (text === lastRead) { readStreak++; } else { lastRead = text; readStreak = 1; }
+    if (readStreak < 3) return;
+
     busy = true;
+    lastRead = ''; readStreak = 0;
     try { scanner.pause(true); } catch (e) {}
     if (navigator.vibrate) navigator.vibrate(80);
     setStatus('Checking ticket…');
